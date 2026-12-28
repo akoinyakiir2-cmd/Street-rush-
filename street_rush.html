@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>STREET RUSH</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101522;color:#fff;font-family:Arial,sans-serif;display:flex;justify-content:center;align-items:center;min-height:100vh;overflow:hidden}
+.wrap{width:min(100vw,520px);padding:10px;text-align:center}.top{display:flex;justify-content:space-between;align-items:center;margin:0 4px 8px}
+h1{font-size:25px;letter-spacing:3px;margin:0;color:#ffd447;text-shadow:0 2px 12px #ff8c00}
+.stats{display:flex;gap:12px;font-weight:bold;font-size:14px}.stats span{color:#ffd447}
+canvas{display:block;width:100%;height:auto;max-height:75vh;aspect-ratio: 9/14;background:#26384b;border:3px solid #53677c;border-radius:14px;touch-action:none;box-shadow:0 12px 40px #0008}
+.hint{font-size:12px;color:#b9c6d5;margin:8px 0}.controls{display:flex;justify-content:center;gap:10px}
+button{border:0;border-radius:12px;padding:12px 20px;font-size:15px;font-weight:bold;color:#17202c;background:#ffd447;box-shadow:0 4px 0 #b77a00}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #b77a00}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <div class="top"><h1>STREET RUSH</h1><div class="stats">SCORE <span id="score">0</span> · COINS <span id="coins">0</span></div></div>
+ <div id="runnerPick" style="display:flex;justify-content:center;gap:8px;margin:0 0 8px">
+  <button type="button" id="abukBtn">RUNNER: ABUK</button>
+  <button type="button" id="lualBtn">RUNNER: LUAL</button>
+ </div>
+ <div id="finishInfo" style="font-size:13px;color:#ffd447;margin:0 0 7px">FINISH THE RUN TO WIN A PRIZE!</div>
+ <div style="display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+  <button type="button" class="themeBtn" data-theme="summer">SUMMER</button>
+  <button type="button" class="themeBtn" data-theme="winter">WINTER</button>
+  <button type="button" class="themeBtn" data-theme="day">DAY</button>
+  <button type="button" class="themeBtn" data-theme="night">NIGHT</button>
+ </div>
+ <canvas id="game" width="450" height="700"></canvas>
+ <div class="hint">Swipe LEFT = move left · RIGHT = move right · UP = jump · DOWN = slide</div>
+ <div class="controls"><button id="start">START RUN</button><button id="pause">PAUSE</button></div>
+</div>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const scoreEl=document.getElementById('score'),coinsEl=document.getElementById('coins');
+const W=450,H=700, lanes=[145,225,305];
+let state='ready', lane=1, score=0, coins=0, speed=5, spawn=0, road=0, objects=[], last=0, jump=0, slide=0;
+let runner='Abuk', distance=0, finishDistance=1800, prizeAwarded=false, theme='summer';
+function reset(){lane=1;score=0;coins=0;speed=5;spawn=0;road=0;objects=[];jump=0;slide=0;distance=0;prizeAwarded=false;scoreEl.textContent=0;coinsEl.textContent=0;document.getElementById('finishInfo').textContent='RUN TO THE FINISH — '+runner.toUpperCase()+' IS ON THE MOVE!';state='playing'}
+function addObject(){let l=Math.floor(Math.random()*3),r=Math.random();objects.push({lane:l,y:-50,type:r<.48?'coin':r<.76?'barrier':'train',hit:false})}
+function rounded(x,y,w,h,r,color){ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()}
+function draw(){
+ ctx.clearRect(0,0,W,H);
+ // skyline
+ const palettes={summer:{sky:'#6fa8c9',build1:'#b97845',build2:'#96613e',road:'#4b4e50',side:'#8e9870'},winter:{sky:'#9bb9cc',build1:'#637f91',build2:'#526d80',road:'#59636b',side:'#c6d5df'},day:{sky:'#7ec4e8',build1:'#c58a57',build2:'#9a704e',road:'#484b50',side:'#7d9870'},night:{sky:'#101a35',build1:'#26334f',build2:'#1b2944',road:'#252b38',side:'#25334a'}};
+ const pal=palettes[theme]||palettes.summer;
+ ctx.fillStyle=pal.sky;ctx.fillRect(0,0,W,H);
+ for(let i=0;i<9;i++){let x=i*55;ctx.fillStyle=i%2?pal.build1:pal.build2;ctx.fillRect(x,80+(i%3)*22,43,180);for(let j=0;j<5;j++){ctx.fillStyle='#e9c96b55';ctx.fillRect(x+8,95+(i%3)*22+j*25,8,11);ctx.fillRect(x+25,95+(i%3)*22+j*25,8,11)}}
+ // road
+ ctx.fillStyle=pal.road;ctx.beginPath();ctx.moveTo(90,0);ctx.lineTo(360,0);ctx.lineTo(440,700);ctx.lineTo(10,700);ctx.closePath();ctx.fill();
+ ctx.strokeStyle='#d9e0e8';ctx.lineWidth=4;ctx.setLineDash([28,25]);ctx.lineDashOffset=-road;ctx.beginPath();ctx.moveTo(180,0);ctx.lineTo(150,700);ctx.moveTo(270,0);ctx.lineTo(300,700);ctx.stroke();ctx.setLineDash([]);
+ for(let y=-30;y<700;y+=90){let yy=(y+road*1.8)%790;ctx.fillStyle='#ffffff18';ctx.fillRect(95,yy,260,3)}
+ // sidewalks
+ ctx.fillStyle=pal.side;ctx.fillRect(0,0,88,H);ctx.fillRect(362,0,88,H);
+ if(theme==='winter'){ctx.fillStyle='#e8f2f5';for(let i=0;i<22;i++){let xx=(i*73+road*2)%450,yy=(i*97+road*3)%700;ctx.beginPath();ctx.arc(xx,yy,2,0,Math.PI*2);ctx.fill()}}
+ if(theme==='night'){ctx.fillStyle='#ffe68a';for(let i=0;i<18;i++){let xx=(i*79)%450,yy=(i*113)%300;ctx.beginPath();ctx.arc(xx,yy,2,0,Math.PI*2);ctx.fill()}}
+ // objects
+ for(const o of objects){let x=lanes[o.lane],y=o.y;
+  if(o.type==='coin'){ctx.fillStyle='#ffd447';ctx.beginPath();ctx.arc(x,y,13,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#fff2a6';ctx.lineWidth=3;ctx.stroke();ctx.fillStyle='#a86b00';ctx.font='bold 14px Arial';ctx.fillText('$',x-4,y+5)}
+  else if(o.type==='barrier'){rounded(x-27,y-22,54,44,7,'#f07835');ctx.fillStyle='#ffe4bd';ctx.fillRect(x-22,y-6,44,8);ctx.fillStyle='#8b3b24';ctx.fillRect(x-22,y+13,44,8)}
+  else {rounded(x-31,y-37,62,74,8,'#477caa');rounded(x-24,y-29,48,22,4,'#9fd7ed');ctx.fillStyle='#26384b';ctx.fillRect(x-22,y+4,44,7);ctx.fillStyle='#f8d15a';ctx.fillRect(x-23,y+24,12,6);ctx.fillRect(x+11,y+24,12,6)}
+ }
+ // runner
+ let x=lanes[lane], base=590-(jump?Math.sin((jump/22)*Math.PI)*90:0);
+ if(slide>0){rounded(x-28,base+10,56,26,13,'#36c5d9');ctx.fillStyle='#ffd0a1';ctx.beginPath();ctx.arc(x+18,base+17,11,0,Math.PI*2);ctx.fill()}
+ else {const isAbuk=runner==='Abuk';ctx.strokeStyle='#1a2430';ctx.lineWidth=10;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x-8,base+25);ctx.lineTo(x-17,base+48);ctx.moveTo(x+8,base+25);ctx.lineTo(x+18,base+48);ctx.stroke();rounded(x-19,base-22,38,48,12,isAbuk?'#d84c9a':'#28b8d0');ctx.fillStyle='#ffd0a1';ctx.beginPath();ctx.arc(x,base-35,16,0,Math.PI*2);ctx.fill();ctx.fillStyle=isAbuk?'#34202b':'#26384b';ctx.beginPath();ctx.arc(x,base-43,18,Math.PI,Math.PI*2);ctx.fill();if(isAbuk){ctx.fillStyle='#34202b';ctx.beginPath();ctx.arc(x-14,base-31,7,0,Math.PI*2);ctx.arc(x+14,base-31,7,0,Math.PI*2);ctx.fill()}ctx.strokeStyle='#ffd0a1';ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(x-16,base-10);ctx.lineTo(x-27,base+10);ctx.moveTo(x+16,base-10);ctx.lineTo(x+27,base+8);ctx.stroke()}
+ // overlays
+ if(state!=='playing'){ctx.fillStyle='#07111dcc';ctx.fillRect(0,0,W,H);ctx.textAlign='center';ctx.fillStyle='#ffd447';ctx.font='bold 38px Arial';ctx.fillText(state==='ready'?'STREET RUSH':state==='paused'?'PAUSED':state==='finished'?'YOU MADE IT!':'RUN OVER',W/2,290);ctx.fillStyle='white';ctx.font='18px Arial';ctx.fillText(state==='ready'?'Dodge traffic. Collect coins.':state==='finished'?runner+' wins the street challenge!':state==='over'?'Tap START RUN to try again':'Tap PAUSE to continue',W/2,330);if(state==='finished'){ctx.fillStyle='#ffd447';ctx.font='bold 20px Arial';ctx.fillText('🏆 GOLDEN STREET CHAMPION',W/2,375);ctx.font='16px Arial';ctx.fillText('+500 BONUS COINS',W/2,405)}ctx.font='15px Arial';ctx.fillText('3 LANES · ENDLESS RUN',W/2,365);ctx.textAlign='left'}
+}
+function update(dt){if(state!=='playing')return;let d=dt/16.67;speed=Math.min(12,speed+.0015*d);road=(road+speed*d)%100;distance+=speed*d*.45;score+=Math.floor(speed*d*.18);if(distance>=finishDistance){state='finished';if(!prizeAwarded){prizeAwarded=true;document.getElementById('finishInfo').textContent='🏆 '+runner.toUpperCase()+' FINISHED! PRIZE UNLOCKED: GOLDEN STREET CHAMPION + 500 BONUS COINS!';coins+=500;coinsEl.textContent=coins;}return;}spawn-=d;if(spawn<=0){addObject();spawn=Math.max(24,65-speed*2)+Math.random()*25}
+ if(jump>0)jump-=d;if(slide>0)slide-=d;
+ for(let o of objects){o.y+=speed*d*1.25;if(!o.hit&&o.y>540&&o.y<630&&o.lane===lane){if(o.type==='coin'){coins++;o.hit=true;coinsEl.textContent=coins}else if((o.type==='barrier'&&jump<=0)||(o.type==='train'&&slide<=0)){state='over'}}}
+ objects=objects.filter(o=>o.y<760&&!o.hit);scoreEl.textContent=score;
+}
+function loop(t){let dt=Math.min(40,t-last||16);last=t;update(dt);draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+function move(dir){if(state!=='playing')return;if(dir==='left')lane=Math.max(0,lane-1);if(dir==='right')lane=Math.min(2,lane+1);if(dir==='up'&&jump<=0&&slide<=0)jump=22;if(dir==='down'&&slide<=0&&jump<=0)slide=22}
+document.addEventListener('keydown',e=>{if(['ArrowLeft','a','A'].includes(e.key))move('left');if(['ArrowRight','d','D'].includes(e.key))move('right');if(['ArrowUp','w','W',' '].includes(e.key))move('up');if(['ArrowDown','s','S'].includes(e.key))move('down')});
+let sx=0,sy=0;canvas.addEventListener('pointerdown',e=>{sx=e.clientX;sy=e.clientY});canvas.addEventListener('pointerup',e=>{let dx=e.clientX-sx,dy=e.clientY-sy;if(Math.max(Math.abs(dx),Math.abs(dy))<18)return;if(Math.abs(dx)>Math.abs(dy))move(dx>0?'right':'left');else move(dy>0?'down':'up')});
+document.getElementById('start').onclick=reset;document.getElementById('pause').onclick=()=>{if(state==='playing')state='paused';else if(state==='paused')state='playing'};
+document.getElementById('abukBtn').onclick=()=>{runner='Abuk';document.getElementById('abukBtn').style.background='#ffcf3f';document.getElementById('lualBtn').style.background='#dce5ef';document.getElementById('finishInfo').textContent='ABUK SELECTED — FINISH THE RUN TO WIN!';};
+document.getElementById('lualBtn').onclick=()=>{runner='Lual';document.getElementById('lualBtn').style.background='#ffcf3f';document.getElementById('abukBtn').style.background='#dce5ef';document.getElementById('finishInfo').textContent='LUAL SELECTED — FINISH THE RUN TO WIN!';};
+document.querySelectorAll('.themeBtn').forEach(btn=>btn.onclick=()=>{theme=btn.dataset.theme;document.querySelectorAll('.themeBtn').forEach(b=>b.style.background=b===btn?'#ffcf3f':'#dce5ef');draw();});
+draw();
+</script>
+</body>
+</html>
