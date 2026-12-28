@@ -90,5 +90,15 @@ document.getElementById('lualBtn').onclick=()=>{runner='Lual';document.getElemen
 document.querySelectorAll('.themeBtn').forEach(btn=>btn.onclick=()=>{theme=btn.dataset.theme;document.querySelectorAll('.themeBtn').forEach(b=>b.style.background=b===btn?'#ffcf3f':'#dce5ef');draw();});
 draw();
 </script>
+
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js")
+      .then(() => console.log("App ready!"))
+      .catch(error => console.log(error));
+  });
+}
+</script>
 </body>
 </html>
